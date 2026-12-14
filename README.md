@@ -12,6 +12,7 @@ A 3D stylized freeride & slopestyle mountain biking game built with Three.js, Ty
 ## Features
 - **Pro Bike Shop (`P`):** 4 multi-tier performance upgrades (Factory Suspension, Carbon Frame, Pro Drivetrain, Enduro Grip Tires) and metallic/pro Locker cosmetics.
 - **Challenge & Bounty Board (`T`):** 16 persistent trick, run, and master bounties with live mid-run cash toasts.
+- **Cloud Accounts & Global Leaderboards (`O`):** Optional Sign Up / Sign In via Supabase with automatic guest-to-account merge, cross-device cloud saves, and Global Top-10 High Scores & Fastest Times per mountain.
 - **Career & Risk/Reward Scoring:** Persistent Medals (Bronze / Silver / Gold), live trick racking, fast fly-to-score banking, and exponential bail penalties (`-500`, `-1,000`, `-2,000`, `-4,000`).
 
 ## Controls (100% Keyboard)

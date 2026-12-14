@@ -214,16 +214,13 @@ export class GameUI {
   private readonly authModeSignUpBtn: HTMLButtonElement;
   private readonly authFormWrapEl: HTMLElement;
   private readonly authSignedInWrapEl: HTMLElement;
-  private readonly authUserFieldEl: HTMLElement;
   private readonly authUsernameInput: HTMLInputElement;
-  private readonly authEmailInput: HTMLInputElement;
   private readonly authPassInput: HTMLInputElement;
   private readonly authSubmitBtn: HTMLButtonElement;
   private readonly authStatusEl: HTMLElement;
   private readonly acctHandleEl: HTMLElement;
-  private readonly acctEmailEl: HTMLElement;
   private readonly acctSyncLabelEl: HTMLElement;
-  private authMode: 'signin' | 'signup' = 'signin';
+  private authMode: 'signin' | 'signup' = 'signup';
   private accountOpenedFromHome = false;
 
   private readonly lbOverlayEl: HTMLElement;
@@ -404,40 +401,30 @@ export class GameUI {
           </div>
 
           <div data-el="authFormWrap">
-            <button class="google-auth-btn" type="button" data-btn="googleSignIn">
-              <span class="google-g">G</span>
-              <span>CONTINUE WITH GOOGLE</span>
-            </button>
-            <div class="auth-divider"><span>OR USE EMAIL</span></div>
             <div class="shop-tabs">
-              <button class="shop-tab-btn active" data-btn="authTabSignIn">SIGN IN</button>
-              <button class="shop-tab-btn" data-btn="authTabSignUp">CREATE ACCOUNT</button>
+              <button class="shop-tab-btn active" data-btn="authTabSignUp">CREATE ACCOUNT</button>
+              <button class="shop-tab-btn" data-btn="authTabSignIn">SIGN IN</button>
             </div>
             <form class="auth-form" data-el="authForm">
-              <div class="auth-field" data-el="authUserField" style="display:none">
-                <label>Rider Username</label>
-                <input class="auth-input" type="text" maxlength="18" placeholder="CaptainTorus" data-el="authUsername" />
+              <div class="auth-field">
+                <label>Rider Name (no email needed)</label>
+                <input class="auth-input" type="text" required minlength="2" maxlength="18" placeholder="CaptainTorus" data-el="authUsername" />
               </div>
               <div class="auth-field">
-                <label>Email</label>
-                <input class="auth-input" type="email" required placeholder="rider@example.com" data-el="authEmail" />
-              </div>
-              <div class="auth-field">
-                <label>Password</label>
+                <label>Password (make up any 6+ chars)</label>
                 <input class="auth-input" type="password" required minlength="6" placeholder="6+ characters" data-el="authPass" />
               </div>
               <div class="auth-status" data-el="authStatus"></div>
-              <button class="primary-btn" type="submit" data-btn="authSubmit" style="width:100%;padding:11px 18px;font-size:19px">SIGN IN</button>
+              <button class="primary-btn" type="submit" data-btn="authSubmit" style="width:100%;padding:11px 18px;font-size:19px">CREATE ACCOUNT</button>
             </form>
             <div class="shop-footer" style="margin-top:12px">
-              Guest money, upgrades &amp; bounties automatically merge into your account on sign-up.
+              Saves money, upgrades, gear, medals &amp; bounties to the cloud across any device.
             </div>
           </div>
 
           <div data-el="authSignedInWrap" style="display:none">
             <div class="account-card-box">
               <div class="account-handle" data-el="acctHandle">@Rider</div>
-              <div class="account-email" data-el="acctEmail">rider@example.com</div>
               <div class="shop-item-effect" data-el="acctSyncLabel">CLOUD SYNCED</div>
             </div>
             <div class="finish-actions">
@@ -685,14 +672,11 @@ export class GameUI {
     this.authModeSignUpBtn = q('[data-btn="authTabSignUp"]');
     this.authFormWrapEl = q('[data-el="authFormWrap"]');
     this.authSignedInWrapEl = q('[data-el="authSignedInWrap"]');
-    this.authUserFieldEl = q('[data-el="authUserField"]');
     this.authUsernameInput = q<HTMLInputElement>('[data-el="authUsername"]');
-    this.authEmailInput = q<HTMLInputElement>('[data-el="authEmail"]');
     this.authPassInput = q<HTMLInputElement>('[data-el="authPass"]');
     this.authSubmitBtn = q('[data-btn="authSubmit"]');
     this.authStatusEl = q('[data-el="authStatus"]');
     this.acctHandleEl = q('[data-el="acctHandle"]');
-    this.acctEmailEl = q('[data-el="acctEmail"]');
     this.acctSyncLabelEl = q('[data-el="acctSyncLabel"]');
 
     this.lbOverlayEl = q('[data-el="lbOverlay"]');
@@ -769,16 +753,6 @@ export class GameUI {
     q('[data-btn="closeAccount"]').addEventListener('click', () => this.setAccountOpen(false));
     this.authModeSignInBtn.addEventListener('click', () => this.setAuthMode('signin'));
     this.authModeSignUpBtn.addEventListener('click', () => this.setAuthMode('signup'));
-    q('[data-btn="googleSignIn"]').addEventListener('click', () => {
-      this.authStatusEl.className = 'auth-status';
-      this.authStatusEl.textContent = 'Opening Google Sign-In...';
-      void this.cloud.signInWithGoogle().then((res) => {
-        if (!res.ok) {
-          this.authStatusEl.className = 'auth-status err';
-          this.authStatusEl.textContent = res.message;
-        }
-      });
-    });
     q<HTMLFormElement>('[data-el="authForm"]').addEventListener('submit', (e) => {
       e.preventDefault();
       void this.submitAuthForm();
@@ -835,7 +809,6 @@ export class GameUI {
       this.authFormWrapEl.style.display = 'none';
       this.authSignedInWrapEl.style.display = 'block';
       this.acctHandleEl.textContent = `@${cs.username}`;
-      this.acctEmailEl.textContent = cs.email ?? '';
       this.acctSyncLabelEl.textContent =
         cs.syncStatus === 'syncing'
           ? 'SYNCING TO CLOUD...'
@@ -859,7 +832,6 @@ export class GameUI {
     this.authMode = mode;
     this.authModeSignInBtn.classList.toggle('active', mode === 'signin');
     this.authModeSignUpBtn.classList.toggle('active', mode === 'signup');
-    this.authUserFieldEl.style.display = mode === 'signup' ? 'flex' : 'none';
     this.authSubmitBtn.textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
     this.authStatusEl.textContent = '';
   }
@@ -873,11 +845,13 @@ export class GameUI {
     const res =
       this.authMode === 'signup'
         ? await this.cloud.signUp(
-            this.authEmailInput.value,
-            this.authPassInput.value,
-            this.authUsernameInput.value
+            this.authUsernameInput.value,
+            this.authPassInput.value
           )
-        : await this.cloud.signIn(this.authEmailInput.value, this.authPassInput.value);
+        : await this.cloud.signIn(
+            this.authUsernameInput.value,
+            this.authPassInput.value
+          );
 
     this.authSubmitBtn.disabled = false;
     this.authStatusEl.className = `auth-status ${res.ok ? 'ok' : 'err'}`;

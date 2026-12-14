@@ -86,6 +86,11 @@ export class CloudService {
     return (prefix.slice(0, 14) || 'Rider') + Math.floor(10 + Math.random() * 89);
   }
 
+  private usernameToAuthEmail(username: string): string {
+    const clean = username.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 18);
+    return `${clean.toLowerCase()}@ridgeline.app`;
+  }
+
   private async handleAuthenticatedUser(user: User): Promise<void> {
     if (!this.client) return;
 
@@ -137,23 +142,23 @@ export class CloudService {
   }
 
   public async signUp(
-    email: string,
-    password: string,
-    username: string
+    username: string,
+    password: string
   ): Promise<{ ok: boolean; message: string }> {
     if (!this.client) {
       return { ok: false, message: 'Cloud not configured yet (add Supabase env keys).' };
     }
-    const cleanName = this.sanitizeUsername(username, email);
+    const cleanName = username.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 18);
     if (cleanName.length < 2) {
-      return { ok: false, message: 'Choose a rider name (2+ characters).' };
+      return { ok: false, message: 'Rider Name must be 2-18 letters or numbers.' };
     }
     if (password.length < 6) {
       return { ok: false, message: 'Password must be at least 6 characters.' };
     }
 
+    const syntheticEmail = this.usernameToAuthEmail(cleanName);
     const { data, error } = await this.client.auth.signUp({
-      email: email.trim(),
+      email: syntheticEmail,
       password,
       options: {
         data: { username: cleanName },
@@ -161,47 +166,39 @@ export class CloudService {
     });
 
     if (error) {
-      return { ok: false, message: error.message };
+      const msg = error.message.toLowerCase().includes('already registered')
+        ? `Rider Name "${cleanName}" is already taken — try Sign In or pick another name.`
+        : error.message;
+      return { ok: false, message: msg };
     }
     if (data.user && !data.session) {
       return {
-        ok: true,
-        message: 'Account created! Check your email to confirm, then sign in.',
+        ok: false,
+        message: 'Turn OFF "Confirm email" in Supabase -> Auth -> Email so instant login works.',
       };
     }
-    return { ok: true, message: `Welcome, ${cleanName}! Cloud save active.` };
+    return { ok: true, message: `Welcome, @${cleanName}! Cloud save active.` };
   }
 
   public async signIn(
-    email: string,
+    username: string,
     password: string
   ): Promise<{ ok: boolean; message: string }> {
     if (!this.client) {
       return { ok: false, message: 'Cloud not configured yet (add Supabase env keys).' };
     }
+    const trimmed = username.trim();
+    const authEmail = trimmed.includes('@')
+      ? trimmed
+      : this.usernameToAuthEmail(trimmed);
     const { error } = await this.client.auth.signInWithPassword({
-      email: email.trim(),
+      email: authEmail,
       password,
     });
     if (error) {
-      return { ok: false, message: error.message };
+      return { ok: false, message: 'Wrong Rider Name or password. Try again or Create Account.' };
     }
-    return { ok: true, message: 'Signed in! Syncing your cloud save...' };
-  }
-
-  public async signInWithGoogle(): Promise<{ ok: boolean; message: string }> {
-    if (!this.client) {
-      return { ok: false, message: 'Cloud not configured yet (add Supabase env keys).' };
-    }
-    const redirectTo = `${window.location.origin}${window.location.pathname}`;
-    const { error } = await this.client.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo },
-    });
-    if (error) {
-      return { ok: false, message: error.message };
-    }
-    return { ok: true, message: 'Redirecting to Google...' };
+    return { ok: true, message: 'Signed in! Loading your cloud save...' };
   }
 
   public async signOut(): Promise<void> {

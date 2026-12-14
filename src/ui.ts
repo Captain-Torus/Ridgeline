@@ -19,6 +19,7 @@ import {
   RUN_MEDAL_TARGETS,
   UPGRADE_CATALOG,
 } from './progression';
+import { CloudService, CloudUserState } from './cloud';
 
 export interface UiCallbacks {
   onCycleAtmosphere: () => void;
@@ -32,6 +33,7 @@ export interface UiCallbacks {
   onLockerToggle: (open: boolean) => void;
   onShopToggle: (open: boolean) => void;
   onBountyToggle: (open: boolean) => void;
+  onCloudModalToggle: (open: boolean) => void;
   onCareerUpdated: () => void;
   onHomeToggle: (open: boolean) => void;
   onSelectRun: (runId: RunId) => void;
@@ -205,6 +207,35 @@ export class GameUI {
   private bountyToastTimer = 0;
   private lastBountySeq = 0;
 
+  // Cloud Account & Global Leaderboard elements & state
+  private readonly homeAccountBtn: HTMLButtonElement;
+  private readonly accountOverlayEl: HTMLElement;
+  private readonly authModeSignInBtn: HTMLButtonElement;
+  private readonly authModeSignUpBtn: HTMLButtonElement;
+  private readonly authFormWrapEl: HTMLElement;
+  private readonly authSignedInWrapEl: HTMLElement;
+  private readonly authUserFieldEl: HTMLElement;
+  private readonly authUsernameInput: HTMLInputElement;
+  private readonly authEmailInput: HTMLInputElement;
+  private readonly authPassInput: HTMLInputElement;
+  private readonly authSubmitBtn: HTMLButtonElement;
+  private readonly authStatusEl: HTMLElement;
+  private readonly acctHandleEl: HTMLElement;
+  private readonly acctEmailEl: HTMLElement;
+  private readonly acctSyncLabelEl: HTMLElement;
+  private authMode: 'signin' | 'signup' = 'signin';
+  private accountOpenedFromHome = false;
+
+  private readonly lbOverlayEl: HTMLElement;
+  private readonly lbRunTabsEl: HTMLElement;
+  private readonly lbSortScoreBtn: HTMLButtonElement;
+  private readonly lbSortTimeBtn: HTMLButtonElement;
+  private readonly lbTableEl: HTMLElement;
+  private readonly lbStatusEl: HTMLElement;
+  private lbRunId: RunId = 'pine-line';
+  private lbSort: 'score' | 'time' = 'score';
+  private lbOpenedFromHome = false;
+
   private readonly atmoBtn: HTMLButtonElement;
   private readonly camBtn: HTMLButtonElement;
   private readonly soundBtn: HTMLButtonElement;
@@ -221,6 +252,8 @@ export class GameUI {
   public lockerOpen = false;
   public shopOpen = false;
   public bountyOpen = false;
+  public accountOpen = false;
+  public leaderboardOpen = false;
   public homeOpen = true;
   private hasDroppedIn = false;
   private controlsVisible = false;
@@ -237,6 +270,7 @@ export class GameUI {
   constructor(
     container: HTMLElement,
     private readonly career: CareerManager,
+    private readonly cloud: CloudService,
     private readonly cb: UiCallbacks
   ) {
     this.lockerConfig = { ...career.profile.locker };
@@ -359,6 +393,78 @@ export class GameUI {
         <span class="bounty-toast-reward" data-el="bountyToastReward">+$700</span>
       </div>
 
+      <div class="bounty-overlay" data-el="accountOverlay">
+        <div class="bounty-panel" style="width:450px">
+          <div class="shop-header">
+            <div class="shop-title-wrap">
+              <span class="shop-eyebrow">RIDGELINE CLOUD ACCOUNT</span>
+              <span class="shop-title">SAVE &amp; LOGIN</span>
+            </div>
+            <button class="tool-btn" data-btn="closeAccount" style="padding:6px 10px">ESC</button>
+          </div>
+
+          <div data-el="authFormWrap">
+            <div class="shop-tabs">
+              <button class="shop-tab-btn active" data-btn="authTabSignIn">SIGN IN</button>
+              <button class="shop-tab-btn" data-btn="authTabSignUp">CREATE ACCOUNT</button>
+            </div>
+            <form class="auth-form" data-el="authForm">
+              <div class="auth-field" data-el="authUserField" style="display:none">
+                <label>Rider Username</label>
+                <input class="auth-input" type="text" maxlength="18" placeholder="CaptainTorus" data-el="authUsername" />
+              </div>
+              <div class="auth-field">
+                <label>Email</label>
+                <input class="auth-input" type="email" required placeholder="rider@example.com" data-el="authEmail" />
+              </div>
+              <div class="auth-field">
+                <label>Password</label>
+                <input class="auth-input" type="password" required minlength="6" placeholder="6+ characters" data-el="authPass" />
+              </div>
+              <div class="auth-status" data-el="authStatus"></div>
+              <button class="primary-btn" type="submit" data-btn="authSubmit" style="width:100%;padding:11px 18px;font-size:19px">SIGN IN</button>
+            </form>
+            <div class="shop-footer" style="margin-top:12px">
+              Guest money, upgrades &amp; bounties automatically merge into your account on sign-up.
+            </div>
+          </div>
+
+          <div data-el="authSignedInWrap" style="display:none">
+            <div class="account-card-box">
+              <div class="account-handle" data-el="acctHandle">@Rider</div>
+              <div class="account-email" data-el="acctEmail">rider@example.com</div>
+              <div class="shop-item-effect" data-el="acctSyncLabel">CLOUD SYNCED</div>
+            </div>
+            <div class="finish-actions">
+              <button class="secondary-btn" data-btn="syncNow" style="flex:1;font-size:16px">SYNC NOW</button>
+              <button class="secondary-btn" data-btn="signOut" style="flex:1;font-size:16px">SIGN OUT</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bounty-overlay" data-el="lbOverlay">
+        <div class="bounty-panel">
+          <div class="shop-header">
+            <div class="shop-title-wrap">
+              <span class="shop-eyebrow">WORLDWIDE MOUNTAIN RANKINGS</span>
+              <span class="shop-title">GLOBAL LEADERBOARD</span>
+            </div>
+            <button class="tool-btn" data-btn="closeLb" style="padding:6px 10px">ESC</button>
+          </div>
+          <div class="lb-run-tabs" data-el="lbRunTabs"></div>
+          <div class="shop-tabs" style="margin-bottom:10px">
+            <button class="shop-tab-btn active" data-btn="lbSortScore">HIGH SCORES</button>
+            <button class="shop-tab-btn" data-btn="lbSortTime">FASTEST TIMES</button>
+          </div>
+          <div class="lb-table" data-el="lbTable"></div>
+          <div class="shop-footer">
+            <div><span class="kbd">A/D</span> mountain · <span class="kbd">TAB</span> score/time · <span class="kbd">ESC</span> close</div>
+            <div class="shop-feedback" data-el="lbStatus"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="bounty-overlay" data-el="bountyOverlay">
         <div class="bounty-panel">
           <div class="shop-header">
@@ -445,6 +551,9 @@ export class GameUI {
             <div class="home-wordmark">RIDGELINE</div>
           </div>
           <div class="home-top-actions">
+            <button class="account-pill" data-btn="homeAccount">
+              <span class="sync-dot"></span><span>SIGN IN</span>
+            </button>
             <div class="wallet-pill" data-el="homeWallet">$0</div>
             <button class="tool-btn active" data-btn="homeMusic"><span>Music</span><span class="key-tag">N</span></button>
             <button class="tool-btn" data-btn="homeAtmo"><span>Morning</span><span class="key-tag">G</span></button>
@@ -495,6 +604,7 @@ export class GameUI {
             <button class="secondary-btn" data-btn="homeShop">PRO SHOP [P]</button>
             <button class="secondary-btn" data-btn="homeLocker">LOCKER [L]</button>
             <button class="secondary-btn" data-btn="homeBounties">BOUNTIES 0/16 [T]</button>
+            <button class="secondary-btn" data-btn="homeRankings">RANKINGS [O]</button>
           </div>
           <div class="mountain-elev-tag" data-el="mountainElev">ELEV 1,840M · DROP 148M</div>
         </div>
@@ -564,6 +674,29 @@ export class GameUI {
     this.homeBountyBtn = q('[data-btn="homeBounties"]');
     this.bountyBtn = q('[data-btn="bounties"]');
 
+    this.homeAccountBtn = q('[data-btn="homeAccount"]');
+    this.accountOverlayEl = q('[data-el="accountOverlay"]');
+    this.authModeSignInBtn = q('[data-btn="authTabSignIn"]');
+    this.authModeSignUpBtn = q('[data-btn="authTabSignUp"]');
+    this.authFormWrapEl = q('[data-el="authFormWrap"]');
+    this.authSignedInWrapEl = q('[data-el="authSignedInWrap"]');
+    this.authUserFieldEl = q('[data-el="authUserField"]');
+    this.authUsernameInput = q<HTMLInputElement>('[data-el="authUsername"]');
+    this.authEmailInput = q<HTMLInputElement>('[data-el="authEmail"]');
+    this.authPassInput = q<HTMLInputElement>('[data-el="authPass"]');
+    this.authSubmitBtn = q('[data-btn="authSubmit"]');
+    this.authStatusEl = q('[data-el="authStatus"]');
+    this.acctHandleEl = q('[data-el="acctHandle"]');
+    this.acctEmailEl = q('[data-el="acctEmail"]');
+    this.acctSyncLabelEl = q('[data-el="acctSyncLabel"]');
+
+    this.lbOverlayEl = q('[data-el="lbOverlay"]');
+    this.lbRunTabsEl = q('[data-el="lbRunTabs"]');
+    this.lbSortScoreBtn = q('[data-btn="lbSortScore"]');
+    this.lbSortTimeBtn = q('[data-btn="lbSortTime"]');
+    this.lbTableEl = q('[data-el="lbTable"]');
+    this.lbStatusEl = q('[data-el="lbStatus"]');
+
     this.atmoBtn = q('[data-btn="atmo"]');
     this.camBtn = q('[data-btn="cam"]');
     this.soundBtn = q('[data-btn="sound"]');
@@ -627,6 +760,39 @@ export class GameUI {
     this.bountyTabBtns.all.addEventListener('click', () => this.setBountyFilter('all'));
     this.bountyTabBtns.active.addEventListener('click', () => this.setBountyFilter('active'));
     this.bountyTabBtns.done.addEventListener('click', () => this.setBountyFilter('done'));
+    this.homeAccountBtn.addEventListener('click', () => this.setAccountOpen(true));
+    q('[data-btn="closeAccount"]').addEventListener('click', () => this.setAccountOpen(false));
+    this.authModeSignInBtn.addEventListener('click', () => this.setAuthMode('signin'));
+    this.authModeSignUpBtn.addEventListener('click', () => this.setAuthMode('signup'));
+    q<HTMLFormElement>('[data-el="authForm"]').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.submitAuthForm();
+    });
+    q('[data-btn="syncNow"]').addEventListener('click', () => {
+      this.acctSyncLabelEl.textContent = 'SYNCING...';
+      void this.cloud.saveProfileNow(this.career.profile).then((ok) => {
+        this.acctSyncLabelEl.textContent = ok ? 'CLOUD SYNCED' : 'SYNC FAILED — CHECK CONNECTION';
+      });
+    });
+    q('[data-btn="signOut"]').addEventListener('click', () => {
+      void this.cloud.signOut();
+    });
+
+    q('[data-btn="homeRankings"]').addEventListener('click', () => this.setLeaderboardOpen(true));
+    q('[data-btn="closeLb"]').addEventListener('click', () => this.setLeaderboardOpen(false));
+    this.lbSortScoreBtn.addEventListener('click', () => {
+      this.lbSort = 'score';
+      this.lbSortScoreBtn.classList.add('active');
+      this.lbSortTimeBtn.classList.remove('active');
+      void this.refreshLeaderboard();
+    });
+    this.lbSortTimeBtn.addEventListener('click', () => {
+      this.lbSort = 'time';
+      this.lbSortTimeBtn.classList.add('active');
+      this.lbSortScoreBtn.classList.remove('active');
+      void this.refreshLeaderboard();
+    });
+    this.buildLeaderboardTabs();
     this.lockerBtn.addEventListener('click', () => this.setLockerOpen(!this.lockerOpen));
     q('[data-btn="closeLocker"]').addEventListener('click', () => this.setLockerOpen(false));
     q('[data-btn="shredAgain"]').addEventListener('click', () => this.cb.onResetRun());
@@ -635,6 +801,218 @@ export class GameUI {
     this.populateSwatches(q('[data-group="jersey"]'), q('[data-swatches="jersey"]'), JERSEY_SWATCHES, 'jerseyColor');
     this.populateSwatches(q('[data-group="helmet"]'), q('[data-swatches="helmet"]'), HELMET_SWATCHES, 'helmetColor');
     this.refreshCareerUI();
+  }
+
+  public updateCloudState(cs: CloudUserState): void {
+    const dotClass =
+      cs.syncStatus === 'synced'
+        ? 'synced'
+        : cs.syncStatus === 'syncing'
+          ? 'syncing'
+          : cs.syncStatus === 'error'
+            ? 'error'
+            : '';
+
+    if (cs.userId && cs.username) {
+      this.homeAccountBtn.classList.add('signed-in');
+      const statusTxt = cs.syncStatus === 'syncing' ? 'SYNCING' : 'CLOUD';
+      this.homeAccountBtn.innerHTML = `<span class="sync-dot ${dotClass}"></span><span>@${cs.username} · ${statusTxt}</span>`;
+      this.authFormWrapEl.style.display = 'none';
+      this.authSignedInWrapEl.style.display = 'block';
+      this.acctHandleEl.textContent = `@${cs.username}`;
+      this.acctEmailEl.textContent = cs.email ?? '';
+      this.acctSyncLabelEl.textContent =
+        cs.syncStatus === 'syncing'
+          ? 'SYNCING TO CLOUD...'
+          : cs.syncStatus === 'error'
+            ? `SYNC ERROR: ${cs.lastError ?? 'RETRY'}`
+            : 'CLOUD SAVE & LEADERBOARDS ACTIVE';
+    } else {
+      this.homeAccountBtn.classList.remove('signed-in');
+      this.homeAccountBtn.innerHTML = `<span class="sync-dot"></span><span>${cs.configured ? 'SIGN IN / SAVE' : 'GUEST MODE'}</span>`;
+      this.authFormWrapEl.style.display = 'block';
+      this.authSignedInWrapEl.style.display = 'none';
+      if (!cs.configured) {
+        this.authStatusEl.className = 'auth-status';
+        this.authStatusEl.textContent =
+          'Cloud not connected yet — add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY to .env.local or GitHub Secrets.';
+      }
+    }
+  }
+
+  private setAuthMode(mode: 'signin' | 'signup'): void {
+    this.authMode = mode;
+    this.authModeSignInBtn.classList.toggle('active', mode === 'signin');
+    this.authModeSignUpBtn.classList.toggle('active', mode === 'signup');
+    this.authUserFieldEl.style.display = mode === 'signup' ? 'flex' : 'none';
+    this.authSubmitBtn.textContent = mode === 'signup' ? 'CREATE ACCOUNT' : 'SIGN IN';
+    this.authStatusEl.textContent = '';
+  }
+
+  private async submitAuthForm(): Promise<void> {
+    this.authSubmitBtn.disabled = true;
+    this.authStatusEl.className = 'auth-status';
+    this.authStatusEl.textContent =
+      this.authMode === 'signup' ? 'Creating account...' : 'Signing in...';
+
+    const res =
+      this.authMode === 'signup'
+        ? await this.cloud.signUp(
+            this.authEmailInput.value,
+            this.authPassInput.value,
+            this.authUsernameInput.value
+          )
+        : await this.cloud.signIn(this.authEmailInput.value, this.authPassInput.value);
+
+    this.authSubmitBtn.disabled = false;
+    this.authStatusEl.className = `auth-status ${res.ok ? 'ok' : 'err'}`;
+    this.authStatusEl.textContent = res.message;
+    if (res.ok) {
+      this.authPassInput.value = '';
+    }
+  }
+
+  public setAccountOpen(open: boolean): void {
+    if (open) {
+      this.accountOpenedFromHome = this.homeOpen;
+      if (this.homeOpen) {
+        this.homeOpen = false;
+        this.homeOverlayEl.classList.remove('open');
+        this.cb.onHomeToggle(false);
+      }
+      if (this.leaderboardOpen) this.setLeaderboardOpen(false);
+      if (this.shopOpen) this.setShopOpen(false);
+      if (this.bountyOpen) this.setBountyOpen(false);
+      this.updateCloudState(this.cloud.state);
+    }
+
+    this.accountOpen = open;
+    this.accountOverlayEl.classList.toggle('open', open);
+    this.scoreCardEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+    this.toolbarEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+    this.hudBottomEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+
+    if (!open && this.accountOpenedFromHome) {
+      this.accountOpenedFromHome = false;
+      this.setHomeOpen(true);
+    }
+    this.cb.onCloudModalToggle(this.accountOpen || this.leaderboardOpen);
+  }
+
+  private buildLeaderboardTabs(): void {
+    this.lbRunTabsEl.innerHTML = '';
+    MOUNTAIN_RUNS.forEach((run) => {
+      const btn = document.createElement('button');
+      btn.className = `lb-run-tab${run.id === this.lbRunId ? ' active' : ''}`;
+      btn.textContent = run.name;
+      btn.dataset.runId = run.id;
+      btn.addEventListener('click', () => {
+        this.lbRunId = run.id;
+        this.syncLbTabs();
+        void this.refreshLeaderboard();
+      });
+      this.lbRunTabsEl.appendChild(btn);
+    });
+  }
+
+  private syncLbTabs(): void {
+    this.lbRunTabsEl.querySelectorAll<HTMLButtonElement>('.lb-run-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.runId === this.lbRunId);
+    });
+  }
+
+  public setLeaderboardOpen(open: boolean): void {
+    if (open) {
+      this.lbOpenedFromHome = this.homeOpen;
+      if (this.homeOpen) {
+        this.homeOpen = false;
+        this.homeOverlayEl.classList.remove('open');
+        this.cb.onHomeToggle(false);
+      }
+      if (this.accountOpen) {
+        this.accountOpen = false;
+        this.accountOverlayEl.classList.remove('open');
+      }
+      if (this.shopOpen) this.setShopOpen(false);
+      if (this.bountyOpen) this.setBountyOpen(false);
+      this.lbRunId = MOUNTAIN_RUNS[this.selectedRunIdx]?.id ?? 'pine-line';
+      this.syncLbTabs();
+      void this.refreshLeaderboard();
+    }
+
+    this.leaderboardOpen = open;
+    this.lbOverlayEl.classList.toggle('open', open);
+    this.scoreCardEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+    this.toolbarEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+    this.hudBottomEl.classList.toggle('hud-hidden-on-home', open || this.homeOpen);
+
+    if (!open && this.lbOpenedFromHome) {
+      this.lbOpenedFromHome = false;
+      this.setHomeOpen(true);
+    }
+    this.cb.onCloudModalToggle(this.accountOpen || this.leaderboardOpen);
+  }
+
+  private async refreshLeaderboard(): Promise<void> {
+    this.lbStatusEl.textContent = 'LOADING...';
+    this.lbTableEl.innerHTML = `<div class="shop-item"><div class="shop-item-desc">Fetching global scores...</div></div>`;
+
+    const { entries, error } = await this.cloud.fetchLeaderboard(this.lbRunId, this.lbSort);
+    if (error) {
+      this.lbStatusEl.textContent = 'OFFLINE';
+      this.lbTableEl.innerHTML = `<div class="shop-item"><div class="shop-item-desc">${error}</div></div>`;
+      return;
+    }
+
+    this.lbStatusEl.textContent = `${entries.length} RANKED RIDERS`;
+    if (entries.length === 0) {
+      this.lbTableEl.innerHTML = `<div class="shop-item"><div class="shop-item-desc">No signed-in scores posted on this mountain yet — sign in and set the first record!</div></div>`;
+      return;
+    }
+
+    this.lbTableEl.innerHTML = entries
+      .map((row, idx) => {
+        const rCls = idx === 0 ? 'r1' : idx === 1 ? 'r2' : idx === 2 ? 'r3' : '';
+        const timeStr = row.best_time_sec !== null ? formatTime(row.best_time_sec) : '--:--.-';
+        return `
+          <div class="lb-row${row.isCurrentUser ? ' me' : ''}">
+            <span class="lb-rank ${rCls}">#${idx + 1}</span>
+            <span class="lb-name">${row.username}${row.isCurrentUser ? ' (YOU)' : ''}</span>
+            <span class="lb-score">${row.best_score.toLocaleString()}</span>
+            <span class="lb-time">${timeStr}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  public handleLeaderboardKey(code: string): boolean {
+    if (!this.leaderboardOpen) return false;
+    if (code === 'Escape' || code === 'KeyO') {
+      this.setLeaderboardOpen(false);
+      return true;
+    }
+    if (code === 'Tab') {
+      this.lbSort = this.lbSort === 'score' ? 'time' : 'score';
+      this.lbSortScoreBtn.classList.toggle('active', this.lbSort === 'score');
+      this.lbSortTimeBtn.classList.toggle('active', this.lbSort === 'time');
+      void this.refreshLeaderboard();
+      return true;
+    }
+    const idx = MOUNTAIN_RUNS.findIndex((r) => r.id === this.lbRunId);
+    if (code === 'ArrowRight' || code === 'KeyD') {
+      this.lbRunId = MOUNTAIN_RUNS[(idx + 1) % MOUNTAIN_RUNS.length].id;
+      this.syncLbTabs();
+      void this.refreshLeaderboard();
+      return true;
+    }
+    if (code === 'ArrowLeft' || code === 'KeyA') {
+      this.lbRunId = MOUNTAIN_RUNS[(idx - 1 + MOUNTAIN_RUNS.length) % MOUNTAIN_RUNS.length].id;
+      this.syncLbTabs();
+      void this.refreshLeaderboard();
+      return true;
+    }
+    return false;
   }
 
   public refreshCareerUI(): void {
@@ -1332,10 +1710,16 @@ export class GameUI {
     this.speedNumEl.textContent = `${Math.round(state.speedMph)}`;
     this.fpsTagEl.textContent = `${Math.round(state.fps)} FPS`;
 
-    // Standing start drop-in prompt (hidden while Home, Locker, Shop, or Bounties is open)
+    // Standing start drop-in prompt (hidden while any modal is open)
     this.dropPromptEl.classList.toggle(
       'visible',
-      state.waitingToDrop && !this.lockerOpen && !this.homeOpen && !this.shopOpen && !this.bountyOpen
+      state.waitingToDrop &&
+        !this.lockerOpen &&
+        !this.homeOpen &&
+        !this.shopOpen &&
+        !this.bountyOpen &&
+        !this.accountOpen &&
+        !this.leaderboardOpen
     );
 
     // Live mid-run Bounty Completion Toast Queue!

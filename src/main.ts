@@ -7,6 +7,7 @@ import { ParticleSystem } from './particles';
 import { SoundEngine } from './audio';
 import { BikePhysics, InputState } from './physics';
 import { CareerManager } from './progression';
+import { CloudService } from './cloud';
 import { GameUI } from './ui';
 import {
   AtmospherePresetId,
@@ -30,6 +31,7 @@ class RidgelineGame {
   private readonly particles: ParticleSystem;
   private readonly sound: SoundEngine;
   private readonly career: CareerManager;
+  private readonly cloud: CloudService;
   private readonly physics: BikePhysics;
   private readonly ui: GameUI;
 
@@ -43,6 +45,7 @@ class RidgelineGame {
   private lockerOrbiting = false;
   private shopOpen = false;
   private bountyOpen = false;
+  private cloudModalOpen = false;
   private homeOpen = true;
   private orbitAngle = 0.65;
   private lastPayout: RunPayoutSummary | null = null;
@@ -83,6 +86,7 @@ class RidgelineGame {
     this.atmosphere.setBiome(this.course.biome);
 
     this.career = new CareerManager();
+    this.cloud = new CloudService();
     this.rig = new BikeRiderRig(this.career.profile.locker);
     this.scene.add(this.rig.root);
 
@@ -99,8 +103,8 @@ class RidgelineGame {
     this.camPos.copy(this.physics.pos).add(new THREE.Vector3(0, 3.6, 7.2));
     this.camLookAt.copy(this.physics.pos).add(new THREE.Vector3(0, 1.4, -6));
 
-    // HUD, Pro Bike Shop & Locker UI
-    this.ui = new GameUI(container, this.career, {
+    // HUD, Pro Bike Shop, Bounties, Cloud Account & Locker UI
+    this.ui = new GameUI(container, this.career, this.cloud, {
       onCycleAtmosphere: () => this.cycleAtmosphere(),
       onCycleCamera: () => this.cycleCamera(),
       onToggleSound: () => this.sound.setEnabled(!this.sound.enabled),
@@ -121,34 +125,45 @@ class RidgelineGame {
         this.physics.respawnAtCheckpoint();
         this.snapCameraBehindBike();
       },
-      onLockerChange: (cfg) => this.rig.applyLocker(cfg),
+      onLockerChange: (cfg) => {
+        this.rig.applyLocker(cfg);
+        this.cloud.scheduleProfileSave(this.career.profile);
+      },
       onLockerToggle: (open) => {
         this.lockerOrbiting = open;
-        if (!open && !this.homeOpen && !this.shopOpen) {
+        if (!open && !this.homeOpen && !this.shopOpen && !this.cloudModalOpen) {
           this.snapCameraBehindBike();
         }
       },
       onShopToggle: (open) => {
         this.shopOpen = open;
         this.keys.clear();
-        if (!open && !this.homeOpen && !this.lockerOrbiting && !this.bountyOpen) {
+        if (!open && !this.homeOpen && !this.lockerOrbiting && !this.bountyOpen && !this.cloudModalOpen) {
           this.snapCameraBehindBike();
         }
       },
       onBountyToggle: (open) => {
         this.bountyOpen = open;
         this.keys.clear();
-        if (!open && !this.homeOpen && !this.lockerOrbiting && !this.shopOpen) {
+        if (!open && !this.homeOpen && !this.lockerOrbiting && !this.shopOpen && !this.cloudModalOpen) {
+          this.snapCameraBehindBike();
+        }
+      },
+      onCloudModalToggle: (open) => {
+        this.cloudModalOpen = open;
+        this.keys.clear();
+        if (!open && !this.homeOpen && !this.lockerOrbiting && !this.shopOpen && !this.bountyOpen) {
           this.snapCameraBehindBike();
         }
       },
       onCareerUpdated: () => {
         this.physics.setUpgradeMods(this.career.getPhysicsModifiers());
+        this.cloud.scheduleProfileSave(this.career.profile);
       },
       onHomeToggle: (open) => {
         this.homeOpen = open;
         this.keys.clear();
-        if (!open && !this.lockerOrbiting && !this.shopOpen) {
+        if (!open && !this.lockerOrbiting && !this.shopOpen && !this.cloudModalOpen) {
           this.snapCameraBehindBike();
         }
       },
@@ -156,6 +171,30 @@ class RidgelineGame {
         this.switchRun(runId);
       },
     });
+
+    // Boot Supabase auth & live cloud profile sync (gracefully stays in Guest Mode if unconfigured!)
+    this.cloud.init(
+      (cloudState) => {
+        this.ui.updateCloudState(cloudState);
+      },
+      (cloudData) => {
+        const merged = this.career.mergeFromCloud(cloudData);
+        this.rig.applyLocker(merged.locker);
+        this.physics.setUpgradeMods(this.career.getPhysicsModifiers());
+        this.ui.refreshCareerUI();
+        void this.cloud.saveProfileNow(merged);
+        // Sync any personal bests onto the global leaderboard!
+        for (const [rId, rec] of Object.entries(merged.records)) {
+          if (rec && rec.bestScore > 0) {
+            void this.cloud.submitLeaderboardScore(
+              rId as RunId,
+              rec.bestScore,
+              rec.bestTimeSec
+            );
+          }
+        }
+      }
+    );
 
     this.bindEvents();
     this.animate();
@@ -174,11 +213,36 @@ class RidgelineGame {
     window.addEventListener('pointerdown', () => this.sound.unlock(), { once: false });
 
     window.addEventListener('keydown', (e) => {
+      // Never intercept typing inside Account email/password/username inputs!
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.code === 'Escape' && this.ui.accountOpen) {
+          this.ui.setAccountOpen(false);
+        }
+        return;
+      }
+
       this.sound.unlock();
       if (
         ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)
       ) {
         e.preventDefault();
+      }
+
+      // Account modal ESC close
+      if (this.ui.accountOpen) {
+        if (e.code === 'Escape' && !e.repeat) {
+          this.ui.setAccountOpen(false);
+        }
+        return;
+      }
+
+      // Global Leaderboard keyboard navigation
+      if (this.ui.leaderboardOpen) {
+        if (!e.repeat) {
+          this.ui.handleLeaderboardKey(e.code);
+        }
+        return;
       }
 
       // If Bounty Board is open, route keys directly to keyboard Bounty navigation!
@@ -214,6 +278,8 @@ class RidgelineGame {
             this.ui.setShopOpen(true);
           } else if (e.code === 'KeyT') {
             this.ui.setBountyOpen(true);
+          } else if (e.code === 'KeyO') {
+            this.ui.setLeaderboardOpen(true);
           } else if (e.code === 'KeyL') {
             this.ui.setLockerOpen(true);
           } else if (e.code === 'KeyG') {
@@ -277,6 +343,7 @@ class RidgelineGame {
       if (e.code === 'KeyG') this.cycleAtmosphere();
       if (e.code === 'KeyP') this.ui.setShopOpen(!this.ui.shopOpen);
       if (e.code === 'KeyT') this.ui.setBountyOpen(!this.ui.bountyOpen);
+      if (e.code === 'KeyO') this.ui.setLeaderboardOpen(!this.ui.leaderboardOpen);
       if (e.code === 'KeyL') this.ui.setLockerOpen(!this.ui.lockerOpen);
       if (e.code === 'KeyB') {
         this.bloomEnabled = !this.bloomEnabled;
@@ -557,8 +624,14 @@ class RidgelineGame {
       this.fps += (instFps - this.fps) * 0.08;
     }
 
-    // Pause physics cleanly while on Home screen, Locker, Pro Bike Shop, or Bounty Board
-    if (!this.lockerOrbiting && !this.homeOpen && !this.shopOpen && !this.bountyOpen) {
+    // Pause physics cleanly while any overlay/modal is open
+    if (
+      !this.lockerOrbiting &&
+      !this.homeOpen &&
+      !this.shopOpen &&
+      !this.bountyOpen &&
+      !this.cloudModalOpen
+    ) {
       const wasFinished = this.physics.finished;
       const input = this.sampleInput();
       this.physics.update(dt, this.elapsed, input);
@@ -572,6 +645,7 @@ class RidgelineGame {
         for (const b of newBounties) {
           this.ui.queueBountyToast(b);
         }
+        this.cloud.scheduleProfileSave(this.career.profile);
         this.ui.refreshCareerUI();
       }
 
@@ -581,6 +655,13 @@ class RidgelineGame {
           this.physics.score,
           this.physics.runTimeSec,
           this.physics.runCrashes
+        );
+        this.cloud.scheduleProfileSave(this.career.profile);
+        const rec = this.career.getRunRecord(this.course.runId);
+        void this.cloud.submitLeaderboardScore(
+          this.course.runId,
+          rec.bestScore,
+          rec.bestTimeSec
         );
         this.ui.refreshCareerUI();
       }

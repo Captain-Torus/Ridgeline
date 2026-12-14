@@ -460,6 +460,82 @@ export class CareerManager {
     }
   }
 
+  /**
+   * Smart non-destructive merge when logging into a cloud account:
+   * preserves whichever side has higher cash, upgrades, medals, gear, and bounties
+   * so guest riders NEVER lose progress when creating an account!
+   */
+  public mergeFromCloud(cloud: Partial<CareerProfile>): CareerProfile {
+    const local = this.profile;
+    const mergedRecords: Partial<Record<RunId, RunRecord>> = { ...local.records };
+
+    if (cloud.records) {
+      for (const [key, cRec] of Object.entries(cloud.records)) {
+        if (!cRec) continue;
+        const runId = key as RunId;
+        const lRec = mergedRecords[runId];
+        if (!lRec) {
+          mergedRecords[runId] = { ...cRec };
+        } else {
+          const bestMedal =
+            MEDAL_RANK[cRec.bestMedal] > MEDAL_RANK[lRec.bestMedal]
+              ? cRec.bestMedal
+              : lRec.bestMedal;
+          const bestTimeSec =
+            lRec.bestTimeSec === null
+              ? cRec.bestTimeSec
+              : cRec.bestTimeSec === null
+                ? lRec.bestTimeSec
+                : Math.min(lRec.bestTimeSec, cRec.bestTimeSec);
+          mergedRecords[runId] = {
+            bestScore: Math.max(lRec.bestScore, cRec.bestScore),
+            bestTimeSec,
+            bestMedal,
+            cleanClears: Math.max(lRec.cleanClears ?? 0, cRec.cleanClears ?? 0),
+          };
+        }
+      }
+    }
+
+    const ownedGear = Array.from(
+      new Set([...local.ownedGear, ...(Array.isArray(cloud.ownedGear) ? cloud.ownedGear : [])])
+    );
+    const completedBounties = Array.from(
+      new Set([
+        ...local.completedBounties,
+        ...(Array.isArray(cloud.completedBounties) ? cloud.completedBounties : []),
+      ])
+    );
+
+    const cloudHasSave =
+      typeof cloud.runsCompleted === 'number' && cloud.runsCompleted > 0;
+
+    this.profile = {
+      money: Math.max(local.money, typeof cloud.money === 'number' ? cloud.money : 0),
+      lifetimeEarned: Math.max(
+        local.lifetimeEarned,
+        typeof cloud.lifetimeEarned === 'number' ? cloud.lifetimeEarned : 0
+      ),
+      runsCompleted: Math.max(
+        local.runsCompleted,
+        typeof cloud.runsCompleted === 'number' ? cloud.runsCompleted : 0
+      ),
+      upgrades: {
+        suspension: Math.max(local.upgrades.suspension, cloud.upgrades?.suspension ?? 0),
+        frame: Math.max(local.upgrades.frame, cloud.upgrades?.frame ?? 0),
+        drivetrain: Math.max(local.upgrades.drivetrain, cloud.upgrades?.drivetrain ?? 0),
+        tires: Math.max(local.upgrades.tires, cloud.upgrades?.tires ?? 0),
+      },
+      ownedGear,
+      completedBounties,
+      locker: cloudHasSave && cloud.locker ? { ...local.locker, ...cloud.locker } : local.locker,
+      records: mergedRecords,
+    };
+
+    this.save();
+    return this.profile;
+  }
+
   public resetCareer(): void {
     this.profile = createDefaultProfile();
     this.latestBounty = null;

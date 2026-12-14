@@ -1636,3 +1636,231 @@ canvas {
   opacity: 0.72;
   border-color: rgba(74, 212, 164, 0.3);
 }
+
+
+/* =========================================================
+   CLOUD ACCOUNT & GLOBAL LEADERBOARD MODALS
+   ========================================================= */
+.account-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-glass);
+  border-radius: 9px;
+  padding: 6px 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.account-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(242, 190, 84, 0.45);
+}
+
+.account-pill.signed-in {
+  background: rgba(74, 212, 164, 0.14);
+  border-color: rgba(74, 212, 164, 0.48);
+  color: var(--accent-mint);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+
+.sync-dot.synced {
+  background: var(--accent-mint);
+  box-shadow: 0 0 8px rgba(74, 212, 164, 0.8);
+}
+
+.sync-dot.syncing {
+  background: var(--accent-gold);
+}
+
+.sync-dot.error {
+  background: var(--accent-red);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-field label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.auth-input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.auth-input:focus {
+  border-color: var(--accent-gold);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.auth-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-gold);
+  min-height: 16px;
+  line-height: 1.4;
+}
+
+.auth-status.err {
+  color: #ff7e7e;
+}
+
+.auth-status.ok {
+  color: var(--accent-mint);
+}
+
+.account-card-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.account-handle {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 28px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+
+.account-email {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.lb-run-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.lb-run-tab {
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.lb-run-tab.active {
+  background: rgba(240, 101, 47, 0.24);
+  border-color: var(--accent-ember);
+  color: #fff;
+}
+
+.lb-table {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 210px;
+}
+
+.lb-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 110px 84px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.lb-row.me {
+  background: rgba(242, 190, 84, 0.14);
+  border-color: rgba(242, 190, 84, 0.55);
+}
+
+.lb-rank {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-dim);
+}
+
+.lb-rank.r1 {
+  color: #ffd970;
+}
+
+.lb-rank.r2 {
+  color: #dce6f2;
+}
+
+.lb-rank.r3 {
+  color: #f0ab6a;
+}
+
+.lb-name {
+  font-family: var(--font-ui);
+  font-weight: 700;
+  font-size: 13.5px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-score {
+  text-align: right;
+  font-weight: 700;
+  color: var(--accent-mint);
+}
+
+.lb-time {
+  text-align: right;
+  color: var(--text-dim);
+  font-size: 11px;
+}

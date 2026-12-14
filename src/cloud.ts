@@ -119,11 +119,15 @@ export class CloudService {
         this.onCloudProfileLoaded?.(data.career_data as Partial<CareerProfile>);
       }
     } else {
-      // First login for this user — create profile row cleanly!
+      // First login for this user — create profile row cleanly (supports Google display names too!)
       const metaName =
         typeof user.user_metadata?.username === 'string'
           ? user.user_metadata.username
-          : '';
+          : typeof user.user_metadata?.full_name === 'string'
+            ? user.user_metadata.full_name
+            : typeof user.user_metadata?.name === 'string'
+              ? user.user_metadata.name
+              : '';
       const chosen = this.sanitizeUsername(metaName, user.email);
       this.state.username = chosen;
       this.state.syncStatus = 'synced';
@@ -183,6 +187,21 @@ export class CloudService {
       return { ok: false, message: error.message };
     }
     return { ok: true, message: 'Signed in! Syncing your cloud save...' };
+  }
+
+  public async signInWithGoogle(): Promise<{ ok: boolean; message: string }> {
+    if (!this.client) {
+      return { ok: false, message: 'Cloud not configured yet (add Supabase env keys).' };
+    }
+    const redirectTo = `${window.location.origin}${window.location.pathname}`;
+    const { error } = await this.client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+    if (error) {
+      return { ok: false, message: error.message };
+    }
+    return { ok: true, message: 'Redirecting to Google...' };
   }
 
   public async signOut(): Promise<void> {

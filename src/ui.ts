@@ -404,6 +404,11 @@ export class GameUI {
           </div>
 
           <div data-el="authFormWrap">
+            <button class="google-auth-btn" type="button" data-btn="googleSignIn">
+              <span class="google-g">G</span>
+              <span>CONTINUE WITH GOOGLE</span>
+            </button>
+            <div class="auth-divider"><span>OR USE EMAIL</span></div>
             <div class="shop-tabs">
               <button class="shop-tab-btn active" data-btn="authTabSignIn">SIGN IN</button>
               <button class="shop-tab-btn" data-btn="authTabSignUp">CREATE ACCOUNT</button>
@@ -764,6 +769,16 @@ export class GameUI {
     q('[data-btn="closeAccount"]').addEventListener('click', () => this.setAccountOpen(false));
     this.authModeSignInBtn.addEventListener('click', () => this.setAuthMode('signin'));
     this.authModeSignUpBtn.addEventListener('click', () => this.setAuthMode('signup'));
+    q('[data-btn="googleSignIn"]').addEventListener('click', () => {
+      this.authStatusEl.className = 'auth-status';
+      this.authStatusEl.textContent = 'Opening Google Sign-In...';
+      void this.cloud.signInWithGoogle().then((res) => {
+        if (!res.ok) {
+          this.authStatusEl.className = 'auth-status err';
+          this.authStatusEl.textContent = res.message;
+        }
+      });
+    });
     q<HTMLFormElement>('[data-el="authForm"]').addEventListener('submit', (e) => {
       e.preventDefault();
       void this.submitAuthForm();

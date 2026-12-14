@@ -207,6 +207,16 @@ export class GameUI {
   private bountyToastTimer = 0;
   private lastBountySeq = 0;
 
+  // First-page Sign-In Gate elements & state
+  private readonly entryGateEl: HTMLElement;
+  private readonly entryTabSignUpBtn: HTMLButtonElement;
+  private readonly entryTabSignInBtn: HTMLButtonElement;
+  private readonly entryUserInput: HTMLInputElement;
+  private readonly entryPassInput: HTMLInputElement;
+  private readonly entrySubmitBtn: HTMLButtonElement;
+  private readonly entryStatusEl: HTMLElement;
+  private entryMode: 'signup' | 'signin' = 'signup';
+
   // Cloud Account & Global Leaderboard elements & state
   private readonly homeAccountBtn: HTMLButtonElement;
   private readonly accountOverlayEl: HTMLElement;
@@ -251,7 +261,8 @@ export class GameUI {
   public bountyOpen = false;
   public accountOpen = false;
   public leaderboardOpen = false;
-  public homeOpen = true;
+  public entryGateOpen = true;
+  public homeOpen = false;
   private hasDroppedIn = false;
   private controlsVisible = false;
   private lastFeedKey = '';
@@ -388,6 +399,39 @@ export class GameUI {
           <span class="bounty-toast-desc" data-el="bountyToastDesc">Land a Cork 720 or bigger</span>
         </div>
         <span class="bounty-toast-reward" data-el="bountyToastReward">+$700</span>
+      </div>
+
+      <div class="entry-gate open" data-el="entryGate">
+        <div class="entry-card">
+          <div class="entry-brand">
+            <div class="home-eyebrow">COAST RANGE FREERIDE MOUNTAIN</div>
+            <div class="entry-wordmark">RIDGELINE</div>
+            <div class="entry-sub">Sign in to save money, bike upgrades, medals &amp; global rankings.</div>
+          </div>
+
+          <div class="shop-tabs">
+            <button class="shop-tab-btn active" data-btn="entryTabSignUp">CREATE ACCOUNT</button>
+            <button class="shop-tab-btn" data-btn="entryTabSignIn">SIGN IN</button>
+          </div>
+
+          <form class="auth-form" data-el="entryForm">
+            <div class="auth-field">
+              <label>Rider Name (no email needed)</label>
+              <input class="auth-input" type="text" required minlength="2" maxlength="18" placeholder="CaptainTorus" data-el="entryUsername" />
+            </div>
+            <div class="auth-field">
+              <label>Password (6+ characters)</label>
+              <input class="auth-input" type="password" required minlength="6" placeholder="Make up any password" data-el="entryPass" />
+            </div>
+            <div class="auth-status" data-el="entryStatus"></div>
+            <button class="primary-btn" type="submit" data-btn="entrySubmit" style="width:100%;padding:12px 18px;font-size:20px">CREATE ACCOUNT &amp; RIDE</button>
+          </form>
+
+          <div class="auth-divider" style="margin:14px 0 12px"><span>OR</span></div>
+
+          <button class="try-btn" type="button" data-btn="tryItOut">TRY IT OUT — NO LOGIN</button>
+          <div class="try-note">Drops straight into normal riding on Pine Line · Sign in anytime to save</div>
+        </div>
       </div>
 
       <div class="bounty-overlay" data-el="accountOverlay">
@@ -536,7 +580,7 @@ export class GameUI {
         </div>
       </div>
 
-      <div class="home-overlay open" data-el="homeOverlay">
+      <div class="home-overlay" data-el="homeOverlay">
         <div class="home-top-bar">
           <div class="home-brand">
             <div class="home-eyebrow">COAST RANGE FREERIDE MOUNTAIN</div>
@@ -666,6 +710,14 @@ export class GameUI {
     this.homeBountyBtn = q('[data-btn="homeBounties"]');
     this.bountyBtn = q('[data-btn="bounties"]');
 
+    this.entryGateEl = q('[data-el="entryGate"]');
+    this.entryTabSignUpBtn = q('[data-btn="entryTabSignUp"]');
+    this.entryTabSignInBtn = q('[data-btn="entryTabSignIn"]');
+    this.entryUserInput = q<HTMLInputElement>('[data-el="entryUsername"]');
+    this.entryPassInput = q<HTMLInputElement>('[data-el="entryPass"]');
+    this.entrySubmitBtn = q('[data-btn="entrySubmit"]');
+    this.entryStatusEl = q('[data-el="entryStatus"]');
+
     this.homeAccountBtn = q('[data-btn="homeAccount"]');
     this.accountOverlayEl = q('[data-el="accountOverlay"]');
     this.authModeSignInBtn = q('[data-btn="authTabSignIn"]');
@@ -749,6 +801,16 @@ export class GameUI {
     this.bountyTabBtns.all.addEventListener('click', () => this.setBountyFilter('all'));
     this.bountyTabBtns.active.addEventListener('click', () => this.setBountyFilter('active'));
     this.bountyTabBtns.done.addEventListener('click', () => this.setBountyFilter('done'));
+    this.entryTabSignUpBtn.addEventListener('click', () => this.setEntryMode('signup'));
+    this.entryTabSignInBtn.addEventListener('click', () => this.setEntryMode('signin'));
+    q<HTMLFormElement>('[data-el="entryForm"]').addEventListener('submit', (e) => {
+      e.preventDefault();
+      void this.submitEntryForm();
+    });
+    q('[data-btn="tryItOut"]').addEventListener('click', () => {
+      this.enterAsGuestRide();
+    });
+
     this.homeAccountBtn.addEventListener('click', () => this.setAccountOpen(true));
     q('[data-btn="closeAccount"]').addEventListener('click', () => this.setAccountOpen(false));
     this.authModeSignInBtn.addEventListener('click', () => this.setAuthMode('signin'));
@@ -764,7 +826,10 @@ export class GameUI {
       });
     });
     q('[data-btn="signOut"]').addEventListener('click', () => {
-      void this.cloud.signOut();
+      void this.cloud.signOut().then(() => {
+        this.setAccountOpen(false);
+        this.showEntryGate();
+      });
     });
 
     q('[data-btn="homeRankings"]').addEventListener('click', () => this.setLeaderboardOpen(true));
@@ -792,6 +857,61 @@ export class GameUI {
     this.refreshCareerUI();
   }
 
+  private setEntryMode(mode: 'signup' | 'signin'): void {
+    this.entryMode = mode;
+    this.entryTabSignUpBtn.classList.toggle('active', mode === 'signup');
+    this.entryTabSignInBtn.classList.toggle('active', mode === 'signin');
+    this.entrySubmitBtn.textContent =
+      mode === 'signup' ? 'CREATE ACCOUNT & RIDE' : 'SIGN IN & RIDE';
+    this.entryStatusEl.textContent = '';
+  }
+
+  private async submitEntryForm(): Promise<void> {
+    this.entrySubmitBtn.disabled = true;
+    this.entryStatusEl.className = 'auth-status';
+    this.entryStatusEl.textContent =
+      this.entryMode === 'signup' ? 'Creating account...' : 'Signing in...';
+
+    const res =
+      this.entryMode === 'signup'
+        ? await this.cloud.signUp(this.entryUserInput.value, this.entryPassInput.value)
+        : await this.cloud.signIn(this.entryUserInput.value, this.entryPassInput.value);
+
+    this.entrySubmitBtn.disabled = false;
+    this.entryStatusEl.className = `auth-status ${res.ok ? 'ok' : 'err'}`;
+    this.entryStatusEl.textContent = res.message;
+
+    if (res.ok) {
+      this.entryPassInput.value = '';
+      this.dismissEntryGateToHome();
+    }
+  }
+
+  public showEntryGate(): void {
+    this.entryGateOpen = true;
+    this.homeOpen = false;
+    this.entryGateEl.classList.add('open');
+    this.homeOverlayEl.classList.remove('open');
+    this.scoreCardEl.classList.add('hud-hidden-on-home');
+    this.toolbarEl.classList.add('hud-hidden-on-home');
+    this.hudBottomEl.classList.add('hud-hidden-on-home');
+    this.cb.onHomeToggle(true);
+  }
+
+  private dismissEntryGateToHome(): void {
+    if (!this.entryGateOpen) return;
+    this.entryGateOpen = false;
+    this.entryGateEl.classList.remove('open');
+    this.setHomeOpen(true);
+  }
+
+  private enterAsGuestRide(): void {
+    this.entryGateOpen = false;
+    this.entryGateEl.classList.remove('open');
+    this.selectRun(0);
+    this.setHomeOpen(false);
+  }
+
   public updateCloudState(cs: CloudUserState): void {
     const dotClass =
       cs.syncStatus === 'synced'
@@ -803,6 +923,10 @@ export class GameUI {
             : '';
 
     if (cs.userId && cs.username) {
+      // Returning signed-in rider -> auto-skip Sign-In Gate straight to Mountain Home!
+      if (this.entryGateOpen) {
+        this.dismissEntryGateToHome();
+      }
       this.homeAccountBtn.classList.add('signed-in');
       const statusTxt = cs.syncStatus === 'syncing' ? 'SYNCING' : 'CLOUD';
       this.homeAccountBtn.innerHTML = `<span class="sync-dot ${dotClass}"></span><span>@${cs.username} · ${statusTxt}</span>`;
@@ -1699,10 +1823,11 @@ export class GameUI {
     this.speedNumEl.textContent = `${Math.round(state.speedMph)}`;
     this.fpsTagEl.textContent = `${Math.round(state.fps)} FPS`;
 
-    // Standing start drop-in prompt (hidden while any modal is open)
+    // Standing start drop-in prompt (hidden while any modal or entry gate is open)
     this.dropPromptEl.classList.toggle(
       'visible',
       state.waitingToDrop &&
+        !this.entryGateOpen &&
         !this.lockerOpen &&
         !this.homeOpen &&
         !this.shopOpen &&

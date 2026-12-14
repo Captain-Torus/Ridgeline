@@ -229,6 +229,11 @@ class RidgelineGame {
         e.preventDefault();
       }
 
+      // While first-page Sign-In Gate is open, block all game hotkeys (must Sign In or click Try It Out!)
+      if (this.ui.entryGateOpen) {
+        return;
+      }
+
       // Account modal ESC close
       if (this.ui.accountOpen) {
         if (e.code === 'Escape' && !e.repeat) {
@@ -443,8 +448,8 @@ class RidgelineGame {
     const p = this.physics;
 
     // Cork7-style sweeping panoramic Mountain Home camera!
-    // Adapts smoothly to Pine Line (435m), Apex Pro (625m), or Red Rock Ridge (795m)!
-    if (this.homeOpen) {
+    // Runs behind both the First-Page Sign-In Gate and the Mountain Home Screen!
+    if (this.homeOpen || this.ui.entryGateOpen) {
       const sway = Math.sin(this.elapsed * 0.16) * 28;
       const isSteep = this.course.runId !== 'pine-line';
       const desired = new THREE.Vector3(
@@ -624,8 +629,9 @@ class RidgelineGame {
       this.fps += (instFps - this.fps) * 0.08;
     }
 
-    // Pause physics cleanly while any overlay/modal is open
+    // Pause physics cleanly while any overlay/modal or first-page sign-in gate is open
     if (
+      !this.ui.entryGateOpen &&
       !this.lockerOrbiting &&
       !this.homeOpen &&
       !this.shopOpen &&
